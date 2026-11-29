@@ -42,9 +42,24 @@ def number(value, minimum=0, positive=False):
     return type(value) in (int, float) and math.isfinite(value) and (value > minimum if positive else value >= minimum)
 
 
+def unique_json_object(pairs):
+    result = {}
+    for field, value in pairs:
+        require(field not in result, "duplicate JSON object member: " + repr(field))
+        result[field] = value
+    return result
+
+
+def reject_json_constant(value):
+    raise Invalid("nonfinite JSON number: " + value)
+
+
+def parse_json(content):
+    return json.loads(content, object_pairs_hook=unique_json_object, parse_constant=reject_json_constant)
+
+
 def read_json(path):
-    with path.open(encoding="utf-8") as handle:
-        return json.load(handle, parse_constant=lambda value: (_ for _ in ()).throw(Invalid("nonfinite JSON number: " + value)))
+    return parse_json(path.read_text(encoding="utf-8"))
 
 
 def file_sha256(path):
@@ -352,8 +367,7 @@ def audit_run(root, record, criteria, criteria_sha256):
         criteria_bytes = criteria.read_bytes()
         actual = hashlib.sha256(criteria_bytes).hexdigest()
         require(actual == criteria_sha256.casefold(), "criteria SHA256 mismatch")
-        frozen = json.loads(criteria_bytes, parse_constant=lambda value: (_ for _ in ()).throw(
-            Invalid("nonfinite JSON number: " + value)))
+        frozen = parse_json(criteria_bytes)
         object_fields(frozen, ("checks",), "criteria")
         require(json_value(frozen), "criteria must contain finite JSON values")
         require(isinstance(frozen["checks"], list), "criteria checks must be an array")
