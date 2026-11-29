@@ -180,13 +180,23 @@ def execute(path, action, request):
         return OPERATIONS[action](db, **request)
 
 
+def unique_json_object(pairs):
+    result = {}
+    for field, value in pairs:
+        if field in result:
+            raise ValueError("Duplicate JSON object member: " + repr(field))
+        result[field] = value
+    return result
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, required=True)
     parser.add_argument("action", choices=OPERATIONS)
     args = parser.parse_args(argv)
     try:
-        response = execute(args.db, args.action, json.load(sys.stdin))
+        request = json.load(sys.stdin, object_pairs_hook=unique_json_object)
+        response = execute(args.db, args.action, request)
         code = 0
     except (ValueError, sqlite3.Error, OSError) as error:
         response = {"status": "error", "error": str(error)}

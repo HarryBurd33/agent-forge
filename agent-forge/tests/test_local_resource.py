@@ -79,6 +79,21 @@ class LocalResourceTest(unittest.TestCase):
         self.assertEqual(self.invoke("lookup", operation_key="op", delta=1), {"status": "unknown"})
         self.assertFalse(self.database.exists())
 
+    def test_duplicate_delta_cannot_commit_or_bind_operation(self):
+        token = self.claim("A")["token"]
+        request = json.dumps({**COUNTER, "owner": "A", "token": token,
+                              "operation_key": "once", "delta": 2})
+        duplicate = request[:-1] + ', "delta": 9}'
+        process = subprocess.run(
+            [sys.executable, str(SCRIPT), "--db", str(self.database), "apply"],
+            input=duplicate, text=True, capture_output=True, timeout=8,
+        )
+        self.assertEqual(process.returncode, 2, process.stdout + process.stderr)
+        self.assertIn("Duplicate JSON object member: 'delta'", json.loads(process.stdout)["error"])
+        self.assertEqual(self.invoke("read")["value"], 0)
+        self.assertEqual(self.invoke("lookup", operation_key="once", delta=2), {"status": "unknown"})
+        self.assertEqual(self.invoke("apply", owner="A", token=token, operation_key="once", delta=2)["value"], 2)
+
     def test_waiting_writer_checks_expiry_after_the_write_lock(self):
         first = self.claim("A", ttl_ms=1000)
         with sqlite3.connect(self.database) as locker:

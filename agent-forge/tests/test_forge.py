@@ -227,6 +227,12 @@ class ForgeTests(unittest.TestCase):
             (self.project / "agent.json").write_text(invalid)
             self.call("audit", self.project, ok=False)
 
+    def test_duplicate_config_fields_are_rejected_before_using_their_values(self):
+        path = self.project / "agent.json"
+        path.write_text(path.read_text().replace('"status":', '"status": "ready", "status":', 1))
+        result = self.call("audit", self.project, ok=False)
+        self.assertIn("duplicate JSON object member: 'status'", result["errors"])
+
 
 class RunRecordTests(unittest.TestCase):
     """Black-box conformance probes; these do not establish task outcome truth."""
@@ -403,6 +409,16 @@ class RunRecordTests(unittest.TestCase):
                         '{"status":"passed","checks":[{"id":"check-01","expected":0,"method":"Compare source sum","status":"pass","evidence":["evidence.txt"],"observed":1e999}]}'):
             (self.project / "malformed.json").write_text(content)
             self.audit_record(ok=False, record_path="malformed.json")
+
+    def test_duplicate_frozen_check_fields_are_rejected_even_with_matching_hash(self):
+        original = json.dumps(self.criteria)
+        duplicate = original.replace('"expected": 0', '"expected": 1, "expected": 0')
+        self.criteria_path.write_text(duplicate)
+        (self.project / "review.json").write_text(json.dumps(self.record))
+        pinned = hashlib.sha256(self.criteria_path.read_bytes()).hexdigest()
+        result = self.call("audit-run", self.project, "--record", "review.json", "--criteria",
+                           self.criteria_path, "--criteria-sha256", pinned, ok=False)
+        self.assertIn("duplicate JSON object member: 'expected'", result["errors"])
 
 
 if __name__ == "__main__":
