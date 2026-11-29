@@ -1,0 +1,2 @@
+# Keep the public release hashes stable across Git checkouts.
+* text=auto eol=lf
